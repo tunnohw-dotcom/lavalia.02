@@ -296,24 +296,25 @@ function clientView(){
   return '<div class="phone">'+b+((c.screen==='request'||c.screen==='paid')?'':navBar())+'</div>';}
 /* ---------- PERSONAL (acceso con correo y contraseña) ---------- */
 
+function payDeliver(o,b){
+      if(o.paid)return b('Entregar','adv');
+      return '<div class="row wrap gap"><label for="m-'+o.id+'" style="position:absolute;left:-9999px">Forma de cobro</label><select class="sel" id="m-'+o.id+'"><option value="cash"'+(o.pm==='cash'||!o.pm?' selected':'')+'>Efectivo</option><option value="card"'+(o.pm==='card'?' selected':'')+'>Tarjeta</option><option value="transfer"'+(o.pm==='transfer'?' selected':'')+'>Transferencia</option></select>'+b('Cobrar '+money(o.total)+' y entregar','adv')+'</div>';}
 function actionBtn(o){
   function b(label,act){return '<button type="button" class="btn sm" data-act="'+act+'" data-id="'+o.id+'">'+label+'</button>';}
   switch(o.status){
     case 'requested':return b(ic('camera',18)+' Pesar y registrar','weigh');
     case 'collected':return b('Iniciar lavado','adv');
     case 'washing':return b('Marcar lista','adv');
-    case 'ready':return b('Salir a entregar','adv');
-    case 'onway':
-      if(o.paid)return b('Entregar','adv');
-      return '<div class="row wrap gap"><label for="m-'+o.id+'" style="position:absolute;left:-9999px">Forma de cobro</label><select class="sel" id="m-'+o.id+'"><option value="cash"'+(o.pm==='cash'||!o.pm?' selected':'')+'>Efectivo</option><option value="card"'+(o.pm==='card'?' selected':'')+'>Tarjeta</option><option value="transfer"'+(o.pm==='transfer'?' selected':'')+'>Transferencia</option></select>'+b('Cobrar '+money(o.total)+' y entregar','adv')+'</div>';
+    case 'ready':return o.walkin?payDeliver(o,b):b('Salir a entregar','adv');
+    case 'onway':return payDeliver(o,b);
   }return '';}
 
 function taskCard(o){
   return '<div class="card stack"><div class="row between"><b class="h3">'+esc(o.name)+' · '+o.id+'</b>'+pill(o.status)+'</div>'+
    '<div class="row small b muted" style="align-items:flex-start;gap:8px"><span style="flex:none">'+ic('pin',18)+'</span><span>'+esc(o.address)+'<br>'+esc(o.when)+' · '+esc(o.slot)+(o.phone?'<br>Cel. '+esc(o.phone):'')+(o.note?'<br>“'+esc(o.note)+'”':'')+'</span></div>'+
-   '<div class="row gap wrap"><span class="tag">'+ic('leaf',16)+' '+esc(aromaName(o.aroma))+'</span>'+(o.aroma==='probar'?'<span class="small b muted">Llevar muestras de aroma</span>':'')+(o.asap&&o.status==='requested'?'<span class="tag" style="background:var(--peach);color:var(--on-peach)">'+ic('clock',16)+' Lo antes posible</span>':'')+'</div>'+
+   '<div class="row gap wrap">'+(o.walkin?'<span class="tag" style="background:var(--sky);color:var(--on-sky)">En mostrador</span>':'')+'<span class="tag">'+ic('leaf',16)+' '+esc(aromaName(o.aroma))+'</span>'+(o.aroma==='probar'?'<span class="small b muted">Llevar muestras de aroma</span>':'')+(o.asap&&o.status==='requested'?'<span class="tag" style="background:var(--peach);color:var(--on-peach)">'+ic('clock',16)+' Lo antes posible</span>':'')+'</div>'+
    (o.kg!=null?'<div class="line"><span class="small b muted">'+kgf(o.kg)+' kg'+(o.billed>o.kg?' (cobra '+kgf(o.billed)+' kg)':'')+(o.paid?' · pagado':'')+'</span><b class="v">'+money(o.total)+'</b></div>':'')+
-   actionBtn(o)+payExtra(o)+'</div>';}
+   actionBtn(o)+(o.walkin&&o.status==='requested'?' <button type="button" class="btn ghost sm" data-act="cancel" data-id="'+esc(o.id)+'">Cancelar</button>':'')+payExtra(o)+'</div>';}
 
 function weighScreen(){
   var w=ui.w,o=find(w.id);if(!o){ui.w=null;return '';}
@@ -331,8 +332,8 @@ function weighScreen(){
    '<label class="btn alt sm" for="ph" style="cursor:pointer">'+ic('camera',18)+' '+(w.photo?'Cambiar foto':'Tomar o elegir foto')+'</label><input id="ph" type="file" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px"></div>'+
    '<div class="card stack-s"><span class="cap">Servicios adicionales</span>'+S.services.map(function(s){var q=w.items[s.id]||0;return '<div class="row between"><div class="grow"><div class="small b">'+esc(s.g)+'</div><div class="small muted b">'+esc(s.l)+' · '+money(s.p)+'</div></div><div class="row gap"><button type="button" class="iconbtn" style="width:40px;height:40px" data-act="ex" data-id="'+s.id+'" data-d="-1" aria-label="Quitar '+esc(s.g+' '+s.l)+'">'+ic('minus',18)+'</button><b style="min-width:20px;text-align:center">'+q+'</b><button type="button" class="iconbtn" style="width:40px;height:40px" data-act="ex" data-id="'+s.id+'" data-d="1" aria-label="Agregar '+esc(s.g+' '+s.l)+'">'+ic('plus',18)+'</button></div></div>';}).join('')+'</div>'+
    '<div class="card stack-s"><div class="line"><span class="small b muted">Kilos a cobrar</span><b class="v">'+kgf(r.billed)+' kg</b></div><div class="line"><span class="small b muted">Tarifa por kilo</span><b class="v">'+money(c.kilo)+'</b></div>'+(r.ex?'<div class="line"><span class="small b muted">Servicios adicionales</span><b class="v">'+money(r.ex)+'</b></div>':'')+'<div class="sep"></div><div class="line"><span class="h3">Total</span><span class="total">'+money(r.total)+'</span></div><div class="line"><span class="small b muted">Puntos para el cliente</span><b class="v">+'+r.pts+'</b></div></div>'+
-   '<p class="small b muted" style="text-align:center;margin-top:auto">El cliente verá el peso, la foto y el total en su app.</p>'+
-   '<button type="button" class="btn" data-act="confirmw">Registrar y llevarme la ropa</button></div>';}
+   '<p class="small b muted" style="text-align:center;margin-top:auto">'+(o.walkin?'Dile al cliente el total y cómo puede pagar.':'El cliente verá el peso, la foto y el total en su app.')+'</p>'+
+   '<button type="button" class="btn" data-act="confirmw">'+(o.walkin?'Registrar pedido':'Registrar y llevarme la ropa')+'</button></div>';}
 
 function redeemPanel(){
   var m=ui.rmsg;
@@ -341,12 +342,20 @@ function redeemPanel(){
    '<button type="submit" class="btn" data-act="redeem">Validar y canjear</button></form>'+
    (m?'<div class="'+(m.ok?'okb':'warn')+'">'+ic(m.ok?'check':'warn',20)+'<span>'+esc(m.t)+'</span></div>':'')+'</div>';}
 
+function walkinForm(){
+  return '<form class="card stack" id="wkf" novalidate><span class="h3">Cliente en mostrador</span>'+
+   '<div class="field"><label for="wk-name">Nombre del cliente</label><input id="wk-name" autocomplete="off" maxlength="80"></div>'+
+   '<div class="field"><label for="wk-phone">Celular (opcional)</label><input id="wk-phone" type="tel" inputmode="numeric" maxlength="15"></div>'+
+   '<div class="field"><label for="wk-mail">Correo de su cuenta en la app (opcional, para que sume puntos)</label><input id="wk-mail" type="email" autocomplete="off"></div>'+
+   '<button type="submit" class="btn" data-act="walkinsave">Seguir a pesar</button>'+
+   '<button type="button" class="btn ghost" data-act="walkincancel">Cancelar</button></form>';}
 function employeeView(){
   if(ui.w)return weighScreen();
   var e=ui.e,mine=S.orders.filter(function(o){return o.status!=='delivered'&&(!e.emp||!o.emp||o.emp===e.emp);});
   var g1=mine.filter(function(o){return o.status==='requested';}),g2=mine.filter(function(o){return o.status==='collected'||o.status==='washing'||o.status==='ready';}),g3=mine.filter(function(o){return o.status==='onway';});
   function sec(t,a){return a.length?'<div class="stack"><span class="cap">'+t+' ('+a.length+')</span>'+a.map(taskCard).join('')+'</div>':'';}
-  var body=e.tab==='canje'?redeemPanel():(mine.length?sec('Por recolectar',g1)+sec('En proceso',g2)+sec('Por entregar',g3):'<div class="card stack-s"><span class="h3">Sin tareas por ahora</span><p class="small muted b">Cuando un cliente pida una recolección, aparecerá aquí.</p></div>');
+  var wk=e.wk?walkinForm():'<button type="button" class="btn" data-act="walkinform">+ Nuevo pedido en mostrador</button>';
+  var body=e.tab==='canje'?redeemPanel():wk+(mine.length?sec('Por recolectar',g1)+sec('En proceso',g2)+sec('Por entregar',g3):'<div class="card stack-s"><span class="h3">Sin tareas por ahora</span><p class="small muted b">Cuando un cliente pida una recolección, aparecerá aquí.</p></div>');
   return '<div class="phone"><div class="card deep stack"><div class="row between"><span class="tag">'+ic('user',16)+' Panel de empleado</span>'+syncChip()+'<button type="button" class="link" data-act="exit" style="color:#8FB3E2">Salir</button></div><h1 class="h1" style="color:#D9E1F1">Recolectar, pesar y cobrar</h1></div>'+
    '<div class="seg" style="align-self:stretch"><button type="button" style="flex:1" data-act="etab" data-t="tareas" aria-pressed="'+(e.tab==='tareas')+'">Tareas</button><button type="button" style="flex:1" data-act="etab" data-t="canje" aria-pressed="'+(e.tab==='canje')+'">Canjear puntos</button></div>'+body+'</div>';}
 
@@ -411,7 +420,7 @@ function fetchAll(make){
   return next();}
 function mapProfile(p,hist){return{id:p.id,role:p.role,name:p.name||'',last:p.last||'',birth:p.birth||'',phone:p.phone||'',email:p.email||'',address:p.address||'',col:p.col||'',ref:p.ref||'',points:p.points||0,history:hist||[],created:Date.parse(p.created_at)||0};}
 function num(x){return x==null?null:+x;}
-function mapOrder(o){return{id:o.id,uid:o.uid,name:o.name,phone:o.phone,address:o.address,when:o.when_label,slot:o.slot,asap:!!o.asap,aroma:o.aroma,note:o.note||'',status:o.status,emp:o.emp_name,empId:o.emp,created:Date.parse(o.created_at),onwayAt:o.onway_at?Date.parse(o.onway_at):null,kg:num(o.kg),billed:num(o.billed),rate:num(o.rate),base:+o.base||0,lines:o.lines||[],total:num(o.total),photoPath:o.photo_path,photo:null,paid:!!o.paid,pm:o.pm,pts:o.pts||0,tref:o.transfer_ref||'',tproof:o.transfer_proof||null,treported:o.transfer_reported_at?Date.parse(o.transfer_reported_at):null,tnote:o.transfer_note||''};}
+function mapOrder(o){return{id:o.id,uid:o.uid,name:o.name,phone:o.phone,address:o.address,when:o.when_label,slot:o.slot,asap:!!o.asap,aroma:o.aroma,note:o.note||'',status:o.status,emp:o.emp_name,empId:o.emp,created:Date.parse(o.created_at),onwayAt:o.onway_at?Date.parse(o.onway_at):null,kg:num(o.kg),billed:num(o.billed),rate:num(o.rate),base:+o.base||0,lines:o.lines||[],total:num(o.total),photoPath:o.photo_path,photo:null,paid:!!o.paid,pm:o.pm,pts:o.pts||0,tref:o.transfer_ref||'',tproof:o.transfer_proof||null,treported:o.transfer_reported_at?Date.parse(o.transfer_reported_at):null,tnote:o.transfer_note||'',walkin:!!o.walkin};}
 var refreshing=null,refreshAgain=false;
 function refresh(){
   if(!sb)return Promise.resolve();
@@ -500,6 +509,13 @@ var A={
   raroma:function(d){ui.c.req.aroma=d.k;},
   open:function(d){ui.c.screen='order';ui.c.oid=d.id;ui.c.tab='orders';window.scrollTo(0,0);},
   pm:function(d){ui.c.pm=d.m;},
+  walkinform:function(){ui.e.wk=true;},
+  walkincancel:function(){ui.e.wk=false;},
+  walkinsave:function(){
+    var nm=(($('#wk-name')||{}).value||'').trim(),ph=(($('#wk-phone')||{}).value||'').trim(),em=(($('#wk-mail')||{}).value||'').trim();
+    if(nm.length<2&&!em){say('Escribe el nombre del cliente.');return false;}
+    return guard(rpc('create_walkin_order',{p_name:nm,p_phone:ph,p_email:em||null}).then(function(o){
+      return refresh().then(function(){ui.e.wk=false;ui.w={id:o.id,kg:5,items:{},photo:null,aroma:'none',by:null};window.scrollTo(0,0);});}));},
   etab:function(d){ui.e.tab=d.t;ui.rmsg=null;},
   atab:function(d){ui.a.tab=d.t;ui.a.confirm=false;ui.rmsg=null;},
   weigh:function(d){var o=find(d.id);ui.w={id:d.id,kg:5,items:{},photo:null,aroma:o&&o.aroma!=='probar'?o.aroma:'none',by:null};window.scrollTo(0,0);},
@@ -613,7 +629,7 @@ var A={
     }).then(function(r){if(r.error)throw r.error;});}
     return guard(up.then(function(){return rpc('weigh_order',{p_id:o.id,p_kg:w.kg,p_items:w.items,p_aroma:w.aroma,p_photo:path});}).then(function(res){
       ui.w=null;window.scrollTo(0,0);
-      say('Registrado: '+kgf(res.kg)+' kg · total '+money(res.total)+'. El cliente ya lo ve en su app.');return refresh();}));},
+      say('Registrado: '+kgf(res.kg)+' kg · total '+money(res.total)+'. '+(o.walkin?'':'El cliente ya lo ve en su app.'));return refresh();}));},
   adv:function(d){
     var o=find(d.id);if(!o)return false;
     var sel=$('#m-'+o.id),pm=sel?sel.value:null;

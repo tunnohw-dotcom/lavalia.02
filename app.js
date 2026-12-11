@@ -46,7 +46,7 @@ function calc(kg,items){
 var EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function validBirth(b){if(!b)return false;var d=new Date(b);return !isNaN(d)&&d<=new Date()&&d.getFullYear()>=1900;}
 function defC(){return{tab:'home',screen:null,oid:null,req:{day:0,slot:'asap',aroma:'none'},pm:'transfer'};}
-var ui={pv:{},role:'cliente',auth:'welcome',c:defC(),e:{tab:'tareas',emp:null},a:{tab:'pedidos'},w:null,rmsg:null,boot:true,conn:'connecting'};
+var ui={pv:{},spProof:{},spRef:{},role:'cliente',auth:'welcome',c:defC(),e:{tab:'tareas',emp:null},a:{tab:'pedidos'},w:null,rmsg:null,boot:true,conn:'connecting'};
 function roleFromHash(){return (location.hash||'')==='#personal'?'personal':'cliente';}
 ui.role=roleFromHash();
 
@@ -94,6 +94,14 @@ function payExtra(o){
     }
   }
   if(BANKtxt())h+='<div class="small b muted">Datos para transferencia:<br><span style="white-space:pre-line;color:var(--text)">'+esc(BANKtxt())+'</span></div>';
+  if(!o.treported){
+    var spp=ui.spProof[o.id];
+    h+='<div class="stack-s" style="background:var(--sky);border-radius:14px;padding:10px"><span class="small b">Si pagan por transferencia, registra su comprobante:</span>'+
+      '<div class="field"><label for="sp-ref-'+esc(o.id)+'">Clave de rastreo (opcional)</label><input id="sp-ref-'+esc(o.id)+'" autocomplete="off" autocapitalize="characters" maxlength="40" value="'+esc(ui.spRef[o.id]||'')+'"></div>'+
+      (spp?'<img class="photo" alt="Comprobante" src="'+spp+'">':'')+
+      '<div class="row wrap gap"><label class="btn alt sm" for="sp-ph-'+esc(o.id)+'" style="cursor:pointer">'+ic('camera',18)+' '+(spp?'Cambiar foto':'Foto del comprobante')+'</label><input id="sp-ph-'+esc(o.id)+'" type="file" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px">'+
+      '<button type="button" class="btn alt sm" data-act="staffproof" data-id="'+esc(o.id)+'">Guardar comprobante</button></div></div>';
+  }
   h+='<div class="row wrap gap">'+B('cash','Cobré en efectivo','alt')+B('card','Cobré con tarjeta','alt')+B('transfer','Ya llegó la transferencia','')+(o.treported?'<button type="button" class="btn ghost sm" data-act="rejecttransfer" data-id="'+esc(o.id)+'">No la veo</button>':'')+'</div></div>';
   return h;}
 function syncChip(){
@@ -186,6 +194,10 @@ function reqScreen(){
    (r.slot==='custom'?'<div class="field" style="margin-top:6px"><label for="ctime">Elige la hora a la que quieres que pasemos</label><input id="ctime" type="time" value="'+esc(r.ctime||'')+'"></div>':'')+'</div>'+
    '<div class="stack-s"><span class="cap">Aroma para tu ropa</span><div class="slots">'+AROMAS.map(function(a,i){return '<button type="button" class="opt'+(i===4?' full':'')+'" data-act="raroma" data-k="'+a[0]+'" aria-pressed="'+(r.aroma===a[0])+'">'+a[1]+(a[0]==='probar'?'<small>Llevamos muestras y escoges al recolectar</small>':'')+'</button>';}).join('')+'</div></div>'+
    '<div class="field"><label for="note">Indicaciones para el repartidor (opcional)</label><textarea id="note" placeholder="Ej. Toca el timbre del 2B">'+esc(r.note||'')+'</textarea></div>'+
+   payPicker(r.pm||'cash','rpm',CARDon())+
+   (r.pm==='transfer'?bankCard('<span class="muted">El monto exacto lo sabrás cuando pesemos tu ropa. Entonces transfieres y subes tu comprobante o captura aquí mismo, en tu pedido.</span>'):'')+
+   (r.pm==='card'?'<div class="card small b">'+(CARDon()?'Cuando pesemos tu ropa podrás pagar con tarjeta desde tu pedido.':'Pagas con tarjeta usando la terminal cuando te entreguen tu ropa.')+'</div>':'')+
+   (!r.pm||r.pm==='cash'?'<div class="card small b">Pagas en efectivo cuando te entreguen tu ropa.</div>':'')+
    '<div class="okb">'+ic('star',20)+'<span>No pesas ni cuentas nada. Al recolectar, nosotros pesamos tu ropa, la registramos y te la llevamos limpia. Servicio desde '+S.cfg.minKg+' kg.</span></div>'+
    (ui.c.err?'<div class="warn" role="alert" style="margin-top:auto">'+ic('warn',20)+'<span>'+esc(ui.c.err)+'</span></div>':'')+'<button type="button" class="btn" data-act="send"'+(ui.c.err?'':' style="margin-top:auto"')+'>Solicitar recolección</button>';}
 
@@ -212,10 +224,10 @@ function orderScreen(){
     if(o.paid){
       h+='<div class="okb">'+ic('check',20)+'<span>Pagado con '+({card:'tarjeta',transfer:'transferencia',cash:'efectivo'}[o.pm]||'—')+'. Sumaste '+o.pts+' puntos.</span></div>';
     }else{
-      var pm=ui.c.pm,pts=ptsFor(o.total),opts=[];
-      if(CARDon())opts.push(['card','Tarjeta','card']);
+      var pm=(ui.c.pmOid===o.id?ui.c.pm:(o.pm||'transfer')),pts=ptsFor(o.total),opts=[];
+      opts.push(['card',CARDon()?'Tarjeta':'Tarjeta (terminal)','card']);
       opts.push(['transfer','Transferencia','swap']);opts.push(['cash','Efectivo al recibir','cash']);
-      if(!opts.some(function(m){return m[0]===pm;}))pm=ui.c.pm=opts[0][0];
+      ui.c.pm=pm;ui.c.pmOid=o.id;
       h+='<div class="stack-s"><span class="cap">¿Cómo quieres pagar?</span><div class="methods">'+
         opts.map(function(m){return '<button type="button" class="opt" data-act="pm" data-m="'+m[0]+'" aria-pressed="'+(pm===m[0])+'">'+ic(m[2])+'<span>'+m[1]+'</span></button>';}).join('')+'</div></div>';
       if(pm==='transfer')h+='<div class="card small b">Transfiere '+money(o.total)+' con la referencia <span class="b" style="color:var(--primary)">'+esc(o.id)+'</span>.<br>'+(BANKtxt()?'<span style="white-space:pre-line">'+esc(BANKtxt())+'</span>':'Pide los datos bancarios a la lavandería.')+'<br>Cuando recibamos tu pago lo confirmamos aquí y sumas tus puntos.</div>'+(WAnum()?'<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/'+WAnum()+'?text='+encodeURIComponent('Hola Lavalia, te envío el comprobante de mi transferencia del pedido '+o.id+' por '+money(o.total))+'">Enviar comprobante por WhatsApp</a>':'');
@@ -233,7 +245,7 @@ function orderScreen(){
         }
       }
       h+='<div class="tag" style="align-self:flex-start">'+ic('star',16)+' Con este pago sumas '+pts+' puntos'+(pm==='cash'?' (al pagar en efectivo)':'')+'</div>';
-      if(!(pm==='transfer'&&o.treported&&o.pm==='transfer'))h+='<button type="button" class="btn" data-act="'+(pm==='transfer'?'sendproof':'pay')+'" data-id="'+esc(o.id)+'">'+(pm==='cash'?'Pagaré en efectivo al recibir':pm==='transfer'?'Enviar comprobante':'Pagar '+money(o.total)+' con tarjeta')+'</button>';
+      if(!(pm==='transfer'&&o.treported&&o.pm==='transfer'))h+='<button type="button" class="btn" data-act="'+(pm==='transfer'?'sendproof':'pay')+'" data-id="'+esc(o.id)+'">'+(pm==='cash'?'Pagaré en efectivo al recibir':pm==='transfer'?'Enviar comprobante':(CARDon()?'Pagar '+money(o.total)+' con tarjeta':'Pagaré con tarjeta al recibir'))+'</button>';
       if(o.pm==='cash')h+='<p class="small muted b" style="text-align:center">Listo: pagarás en efectivo cuando te entreguen tu ropa.</p>';
     }
   }
@@ -316,6 +328,11 @@ function taskCard(o){
    (o.kg!=null?'<div class="line"><span class="small b muted">'+kgf(o.kg)+' kg'+(o.billed>o.kg?' (cobra '+kgf(o.billed)+' kg)':'')+(o.paid?' · pagado':'')+'</span><b class="v">'+money(o.total)+'</b></div>':'')+
    actionBtn(o)+(o.walkin&&o.status==='requested'?' <button type="button" class="btn ghost sm" data-act="cancel" data-id="'+esc(o.id)+'">Cancelar</button>':'')+payExtra(o)+'</div>';}
 
+function bankCard(extra){
+  return '<div class="card small b stack-s"><span class="h3">Datos para tu transferencia</span><span style="white-space:pre-line">'+(BANKtxt()?esc(BANKtxt()):'Pide los datos bancarios a la lavandería.')+'</span>'+(extra||'')+'</div>';}
+function payPicker(cur,act,withCardOnline){
+  var opts=[['transfer','Transferencia','swap'],['cash','Efectivo','cash'],['card',withCardOnline?'Tarjeta':'Tarjeta (terminal)','card']];
+  return '<div class="stack-s"><span class="cap">¿Cómo vas a pagar?</span><div class="methods">'+opts.map(function(m){return '<button type="button" class="opt" data-act="'+act+'" data-m="'+m[0]+'" aria-pressed="'+(cur===m[0])+'">'+ic(m[2])+'<span>'+m[1]+'</span></button>';}).join('')+'</div></div>';}
 function weighScreen(){
   var w=ui.w,o=find(w.id);if(!o){ui.w=null;return '';}
   var c=S.cfg,r=calc(w.kg,w.items),below=w.kg<c.minKg;
@@ -503,12 +520,13 @@ var A={
   authmode:function(d){ui.auth=d.m;window.scrollTo(0,0);},
   tab:function(d){ui.c.tab=d.t;ui.c.screen=null;window.scrollTo(0,0);},
   back:function(){ui.c.screen=null;window.scrollTo(0,0);},
-  req:function(){ui.c.err='';ui.c.screen='request';ui.c.req={day:0,slot:'asap',aroma:'none'};window.scrollTo(0,0);},
+  req:function(){ui.c.err='';ui.c.screen='request';ui.c.req={day:0,slot:'asap',aroma:'none',pm:'cash'};window.scrollTo(0,0);},
+  rpm:function(d){ui.c.req.pm=d.m;},
   rday:function(d){var r=ui.c.req;r.day=+d.i;if(r.day!==0&&r.slot==='asap')r.slot=0;},
   rslot:function(d){ui.c.req.slot=(d.i==='asap'||d.i==='custom')?d.i:+d.i;},
   raroma:function(d){ui.c.req.aroma=d.k;},
   open:function(d){ui.c.screen='order';ui.c.oid=d.id;ui.c.tab='orders';window.scrollTo(0,0);},
-  pm:function(d){ui.c.pm=d.m;},
+  pm:function(d){ui.c.pm=d.m;ui.c.pmOid=ui.c.oid;},
   walkinform:function(){ui.e.wk=true;},
   walkincancel:function(){ui.e.wk=false;},
   walkinsave:function(){
@@ -564,19 +582,21 @@ var A={
     }else label=SLOTS[r.slot];
     var ds=days();
     return rpc('create_order',{p_address:a,p_col:col,p_when:ds[r.day].full,p_slot:label,p_asap:r.slot==='asap',p_aroma:r.aroma,p_note:note}).then(function(o){
+      return rpc('set_preferred_payment',{p_id:o.id,p_pm:r.pm||'cash'}).catch(function(e){console.error(e);}).then(function(){return o;});
+    }).then(function(o){
       return refresh().then(function(){ui.c.screen='order';ui.c.oid=o.id;window.scrollTo(0,0);
         say(o.asap?'¡Listo! Tu repartidor llegará en unos 40 a 45 minutos.':'¡Listo! Tu recolección quedó pedida.');});
     }).catch(function(e){console.error(e);bad(failMsg(e));return true;});},
   pay:function(d){
     var o=find(d.id);if(!o||o.paid)return false;var m=ui.c.pm;
-    if(m==='card'){
+    if(m==='card'&&CARDon()){
       return guard(sb.functions.invoke('create-payment',{body:{order_id:o.id}}).then(function(r){
         if(r.error)throw r.error;
         var url=r.data&&r.data.url;
         if(!/^https:\/\/([a-z0-9-]+\.)*mercadopago\.com(\.[a-z]{2})?\//i.test(url||''))throw new Error('No se pudo abrir el pago con tarjeta.');
         ui.c.waitPay=o.id;window.location.href=url;return false;}));}
     return guard(rpc('choose_payment',{p_id:o.id,p_pm:m}).then(function(){
-      say(m==='cash'?'Anotado. Pagarás en efectivo al recibir tu ropa.':'Anotado. Te confirmamos cuando recibamos tu transferencia.');return refresh();}));},
+      say(m==='cash'?'Anotado. Pagarás en efectivo al recibir tu ropa.':m==='card'?'Anotado. Pagarás con tarjeta (terminal) al recibir tu ropa.':'Anotado. Te confirmamos cuando recibamos tu transferencia.');return refresh();}));},
   sendproof:function(d){
     var o=find(d.id);if(!o||o.paid)return false;
     var ref=(($('#tr-ref')||{}).value||'').trim(),photo=ui.c.proof;
@@ -588,6 +608,17 @@ var A={
     }).then(function(r){if(r.error)throw r.error;});}
     return guard(up.then(function(){return rpc('submit_transfer_proof',{p_id:o.id,p_ref:ref,p_proof:path});}).then(function(){
       ui.c.proof=null;ui.c.tref='';say('Listo. Recibimos tu comprobante y vamos a revisar tu pago.');return refresh();}));},
+  staffproof:function(d){
+    var o=find(d.id);if(!o||o.paid)return false;
+    var ref=(($('#sp-ref-'+o.id)||{}).value||'').trim(),photo=ui.spProof[o.id];
+    if(!ref&&!photo){say('Escribe la clave de rastreo o sube la foto del comprobante.');return false;}
+    var path=null,up=Promise.resolve();
+    if(photo){up=Promise.resolve().then(function(){
+      path=me.id+'/'+o.id+'-'+Date.now()+'.jpg';
+      return sb.storage.from('payment-proofs').upload(path,dataUrlToBlob(photo),{contentType:'image/jpeg',upsert:false});
+    }).then(function(r){if(r.error)throw r.error;});}
+    return guard(up.then(function(){return rpc('staff_submit_transfer_proof',{p_id:o.id,p_ref:ref,p_proof:path});}).then(function(){
+      delete ui.spProof[o.id];delete ui.spRef[o.id];delete ui.pv[o.id];say('Comprobante guardado. Cuando veas el dinero en tu banco, confirma el cobro.');return refresh();}));},
   viewproof:function(d){
     var o=find(d.id);if(!o||!o.tproof)return false;
     return guard(sb.storage.from('payment-proofs').createSignedUrl(o.tproof,600).then(function(r){
@@ -708,7 +739,8 @@ document.addEventListener('submit',function(ev){
 document.addEventListener('input',function(ev){
   var t=ev.target;if(!t||!t.closest||!t.closest('#app'))return;dirty=true;
   if(ui.role==='cliente'&&ui.c.screen==='request'&&(t.id==='addr'||t.id==='col'||t.id==='note'||t.id==='ctime'))ui.c.req[t.id==='ctime'?'ctime':t.id]=t.value;
-  if(t.id==='tr-ref')ui.c.tref=t.value;});
+  if(t.id==='tr-ref')ui.c.tref=t.value;
+  if(t.id&&t.id.indexOf('sp-ref-')===0)ui.spRef[t.id.slice(7)]=t.value;});
 document.addEventListener('change',function(ev){
   var t=ev.target,id=t.id||'';
   if(id==='emp'){ui.e.emp=t.value;render();}
@@ -716,6 +748,8 @@ document.addEventListener('change',function(ev){
   else if(id==='kgIn'&&ui.w){var v=parseFloat(t.value);if(v>0){ui.w.kg=Math.round(v*10)/10;render();}}
   else if(id==='wa'&&ui.w){ui.w.aroma=t.value;}
   else if(id==='ctime'){ui.c.req.ctime=t.value;}
+  else if(id.indexOf('sp-ph-')===0&&t.files&&t.files[0]){
+    var oid=id.slice(6),fr3=new FileReader();fr3.onload=function(){var im3=new Image();im3.onload=function(){var s3=Math.min(1,1200/im3.width),cv3=document.createElement('canvas');cv3.width=Math.round(im3.width*s3);cv3.height=Math.round(im3.height*s3);cv3.getContext('2d').drawImage(im3,0,0,cv3.width,cv3.height);ui.spProof[oid]=cv3.toDataURL('image/jpeg',0.75);render();};im3.src=fr3.result;};fr3.readAsDataURL(t.files[0]);}
   else if(id==='tr-ph'&&t.files&&t.files[0]){
     var fr2=new FileReader();fr2.onload=function(){var im2=new Image();im2.onload=function(){var s2=Math.min(1,1200/im2.width),cv2=document.createElement('canvas');cv2.width=Math.round(im2.width*s2);cv2.height=Math.round(im2.height*s2);cv2.getContext('2d').drawImage(im2,0,0,cv2.width,cv2.height);ui.c.proof=cv2.toDataURL('image/jpeg',0.75);render();};im2.src=fr2.result;};fr2.readAsDataURL(t.files[0]);}
   else if(id==='ph'&&ui.w&&t.files&&t.files[0]){
